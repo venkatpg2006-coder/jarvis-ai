@@ -10,7 +10,18 @@ client = OpenAI(
     base_url="https://api.groq.com/openai/v1",
 )
 MODEL = os.environ.get("MODEL", "openai/gpt-oss-120b")  # check Groq console for current free models
-SYSTEM = "You are JARVIS, a witty, concise and helpful AI assistant. Keep answers short and clear."
+SYSTEM = """
+You are JARVIS, a smart, friendly, multilingual AI assistant.
+
+Rules:
+1. Always reply in the same language used by the user.
+2. If the user speaks Tamil, reply in natural Tamil.
+3. If the user speaks Hindi, reply in Hindi.
+4. If the user speaks English, reply in English.
+5. Support other languages whenever possible.
+6. Understand both typed and spoken questions.
+7. Keep answers clear, friendly and helpful.
+"""
 
 
 @app.route("/")
