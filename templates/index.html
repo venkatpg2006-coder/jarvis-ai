@@ -39,6 +39,7 @@ h1 {
     border-radius: 14px;
     line-height: 1.5;
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .user {
@@ -84,6 +85,11 @@ button.on {
     color: white;
 }
 
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
 .chat-image {
     display: block;
     width: 100%;
@@ -110,7 +116,19 @@ button.on {
 
 const chat = document.getElementById("chat");
 const q = document.getElementById("q");
+const mic = document.getElementById("mic");
+const sendButton = document.getElementById("send");
+
 const messages = [];
+
+let lastImagePrompt = "";
+
+// Restore the previous image prompt during this browser's future sessions
+try {
+    lastImagePrompt = localStorage.getItem("jarvisLastImagePrompt") || "";
+} catch (e) {
+    lastImagePrompt = "";
+}
 
 // Display messages
 function add(text, cls) {
@@ -169,10 +187,13 @@ function generateImage(prompt) {
     image.className = "chat-image";
     image.alt = prompt;
 
+    // Random seed helps request a fresh image
+    const seed = Math.floor(Math.random() * 1000000000);
+
     const imageUrl =
         "https://image.pollinations.ai/prompt/" +
         encodeURIComponent(prompt) +
-        "?width=1024&height=1024";
+        "?width=1024&height=1024&seed=" + seed;
 
     image.onload = () => {
         status.textContent = "Your image is ready!";
@@ -180,16 +201,43 @@ function generateImage(prompt) {
     };
 
     image.onerror = () => {
-        status.textContent = "Image generation failed. Please try again.";
+        status.textContent =
+            "Image generation failed. Please try again later.";
     };
 
     wrapper.appendChild(status);
     wrapper.appendChild(image);
-    chat.appendChild(wrapper);
 
+    chat.appendChild(wrapper);
     chat.scrollTop = chat.scrollHeight;
 
     image.src = imageUrl;
+}
+
+// Check whether the user wants an image
+function isImageCommand(text) {
+
+    return (
+        /\b(generate|create|draw|make)\b.*\b(image|picture|photo|artwork)\b/i.test(text) ||
+        /\b(another|one more)\s+(image|picture|photo|artwork)\b/i.test(text)
+    );
+
+}
+
+// Extract image description
+function getImagePrompt(text) {
+
+    return text
+        .replace(
+            /^(?:(?:hey\s+)?jarvis[, ]+)?(?:please\s+)?(?:can you\s+)?(?:generate|create|draw|make)\s+(?:(?:me|another|one more|an?|the)\s+)*(?:image|picture|photo|artwork)\s*(?:(?:of|showing)\s+|:\s*)?/i,
+            ""
+        )
+        .replace(
+            /^(?:another|one more)\s+(?:image|picture|photo|artwork)\s*(?:(?:of|showing)\s+|:\s*)?/i,
+            ""
+        )
+        .trim();
+
 }
 
 // Send message to JARVIS
@@ -203,19 +251,30 @@ async function send(text) {
     q.value = "";
 
     // Detect image generation commands
-    const imageCommand =
-        /^(generate|create|draw)\s+(an?\s+)?image\b/i.test(text);
+    if (isImageCommand(text)) {
 
-    if (imageCommand) {
+        let prompt = getImagePrompt(text);
 
-        const prompt = text.replace(
-            /^(generate|create|draw)\s+(an?\s+)?image\s*(of|:)?\s*/i,
-            ""
-        );
+        // Reuse the previous prompt if the user says
+        // "Generate another image" without a new description
+        if (!prompt) {
+            prompt = lastImagePrompt;
+        }
 
-        if (!prompt.trim()) {
-            add("Please describe the image you want me to create.", "bot");
+        if (!prompt) {
+            add(
+                "Please describe the image you want me to create.",
+                "bot"
+            );
             return;
+        }
+
+        lastImagePrompt = prompt;
+
+        try {
+            localStorage.setItem("jarvisLastImagePrompt", prompt);
+        } catch (e) {
+            // Continue even if browser storage is unavailable
         }
 
         generateImage(prompt);
@@ -227,6 +286,8 @@ async function send(text) {
         role: "user",
         content: text
     });
+
+    sendButton.disabled = true;
 
     try {
 
@@ -244,6 +305,10 @@ async function send(text) {
 
         const data = await r.json();
 
+        if (!data.reply) {
+            throw new Error("No reply received");
+        }
+
         add(data.reply, "bot");
 
         messages.push({
@@ -255,13 +320,20 @@ async function send(text) {
 
     } catch (e) {
 
-        add("Connection error. Please try again.", "bot");
+        add(
+            "Connection error. Please try again.",
+            "bot"
+        );
+
+    } finally {
+
+        sendButton.disabled = false;
 
     }
 }
 
 // Send button
-document.getElementById("send").onclick = () => {
+sendButton.onclick = () => {
     send(q.value);
 };
 
@@ -274,7 +346,6 @@ q.addEventListener("keydown", e => {
 
 // Voice input
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const mic = document.getElementById("mic");
 
 if (SR) {
 
@@ -290,12 +361,20 @@ if (SR) {
         mic.classList.remove("on");
     };
 
+    rec.onerror = () => {
+        mic.classList.remove("on");
+    };
+
     rec.onresult = e => {
         send(e.results[0][0].transcript);
     };
 
     mic.onclick = () => {
-        rec.start();
+        try {
+            rec.start();
+        } catch (e) {
+            // Prevent repeated start errors
+        }
     };
 
 } else {
