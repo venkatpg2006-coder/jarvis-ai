@@ -9,7 +9,7 @@ client = OpenAI(
     api_key=os.environ["GROQ_API_KEY"],
     base_url="https://api.groq.com/openai/v1",
 )
-MODEL = os.environ.get("MODEL", "llama-3.3-70b-versatile")  # check Groq console for current free models
+MODEL = os.environ.get("MODEL", "openai/gpt-oss-120b")  # check Groq console for current free models
 SYSTEM = "You are JARVIS, a witty, concise and helpful AI assistant. Keep answers short and clear."
 
 
