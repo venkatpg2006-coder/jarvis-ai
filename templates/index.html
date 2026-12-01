@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JARVIS</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0b1220; color:#e6f1ff; display:flex; flex-direction:column; height:100vh; }
+  h1 { margin:0; padding:14px; text-align:center; color:#38bdf8; letter-spacing:4px; font-size:20px; }
+  #chat { flex:1; overflow-y:auto; padding:12px; }
+  .msg { max-width:80%; padding:10px 14px; margin:8px 0; border-radius:14px; line-height:1.4; white-space:pre-wrap; }
+  .user { background:#1d4ed8; margin-left:auto; }
+  .bot { background:#16233b; border:1px solid #1e3a5f; }
+  #bar { display:flex; gap:8px; padding:10px; background:#0f1a2e; }
+  input { flex:1; padding:12px; border-radius:10px; border:1px solid #1e3a5f; background:#0b1220; color:#fff; font-size:16px; }
+  button { padding:0 16px; border:0; border-radius:10px; background:#38bdf8; color:#05233a; font-size:18px; cursor:pointer; }
+  button.on { background:#ef4444; color:#fff; }
+</style>
+</head>
+<body>
+<h1>J.A.R.V.I.S</h1>
+<div id="chat"></div>
+<div id="bar">
+  <input id="q" placeholder="Ask me anything..." autocomplete="off">
+  <button id="mic" title="Speak">🎤</button>
+  <button id="send">Send</button>
+</div>
+<script>
+const chat = document.getElementById("chat");
+const q = document.getElementById("q");
+const messages = [];
+
+function add(text, cls) {
+  const d = document.createElement("div");
+  d.className = "msg " + cls;
+  d.textContent = text;
+  chat.appendChild(d);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function speak(text) {
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+}
+
+async function send(text) {
+  text = text.trim();
+  if (!text) return;
+  add(text, "user");
+  messages.push({ role: "user", content: text });
+  q.value = "";
+  try {
+    const r = await fetch("/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages })
+    });
+    const data = await r.json();
+    add(data.reply, "bot");
+    messages.push({ role: "assistant", content: data.reply });
+    speak(data.reply);
+  } catch (e) {
+    add("Connection error. Please try again.", "bot");
+  }
+}
+
+document.getElementById("send").onclick = () => send(q.value);
+q.addEventListener("keydown", e => { if (e.key === "Enter") send(q.value); });
+
+// Voice input (works in Chrome/Edge/Safari)
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const mic = document.getElementById("mic");
+if (SR) {
+  const rec = new SR();
+  rec.lang = "en-US";
+  rec.onstart = () => mic.classList.add("on");
+  rec.onend = () => mic.classList.remove("on");
+  rec.onresult = e => send(e.results[0][0].transcript);
+  mic.onclick = () => rec.start();
+} else {
+  mic.style.display = "none";
+}
+
+add("Hello, I'm JARVIS. How can I help you today?", "bot");
+</script>
+</body>
+</html>
