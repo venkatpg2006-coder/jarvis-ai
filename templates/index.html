@@ -38,11 +38,47 @@ function add(text, cls) {
   chat.scrollTop = chat.scrollHeight;
 }
 
+
 function speak(text) {
-  if (!window.speechSynthesis) return;
+  if (!window.speechSynthesis) {
+    alert("Speech is not supported in this browser.");
+    return;
+  }
+
   speechSynthesis.cancel();
-  speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+
+  const utterance = new SpeechSynthesisUtterance(text);
+
+  // Detect the language of the response
+  const tamil = /[\u0B80-\u0BFF]/.test(text);
+  const hindi = /[\u0900-\u097F]/.test(text);
+
+  let language = "en-US";
+
+  if (tamil) {
+    language = "ta-IN";
+  } else if (hindi) {
+    language = "hi-IN";
+  }
+
+  utterance.lang = language;
+
+  const voices = speechSynthesis.getVoices();
+
+  const selectedVoice = voices.find(
+    voice => voice.lang.toLowerCase() === language.toLowerCase()
+  );
+
+  if (selectedVoice) {
+    utterance.voice = selectedVoice;
+  }
+
+  utterance.rate = 0.9;
+  utterance.pitch = 1;
+
+  speechSynthesis.speak(utterance);
 }
+
 
 async function send(text) {
   text = text.trim();
